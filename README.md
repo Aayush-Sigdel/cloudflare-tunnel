@@ -2,15 +2,7 @@
 
 ![Cloudflare Tunnel thumbnail](cloudflare-tunnel/thumbnail.webp)
 
-A simple, Shipyard-inspired **Noctalia Shell v5+** plugin (`plugin_api = 42`, native Luau) for managing permanent and temporary Cloudflare Tunnels from your desktop bar, Control Center, or CLI.
-
-## Features
-
-- **Permanent Port Sharing**: start, stop, open, copy, view logs, edit, create, and remove named Cloudflare Tunnel routes (`~/.cloudflared/config.yml` auto-import & optional sync with one-time `config.yml.bak` backup).
-- **Create & Permanently Delete Tunnels**: create new named tunnels (`cloudflared tunnel create --output json`), route DNS CNAMEs (`cloudflared tunnel route dns --overwrite-dns`), and permanently delete remote or local tunnels (`cloudflared tunnel delete [--force]`) with mandatory confirmation.
-- **Temporary Port Sharing**: run **multiple** simultaneous `*.trycloudflare.com` quick tunnels without login or root — isolated from `~/.cloudflared/config.yml`.
-- **System Service Control**: monitor `cloudflared.service`, start/stop it, enable/disable it on boot, sync config, and inspect `journalctl` logs.
-- **Account & CLI**: one-click browser/CLI login (`cloudflared tunnel login`), Zero Trust dashboard shortcut, config folder shortcut, and 2-step logout.
+A simple, Shipyard-inspired **Noctalia Shell v5+** plugin (`plugin_api = 42`, native Luau) for turning permanent and temporary Cloudflare Tunnels on and off directly from your desktop bar.
 
 ## Screenshots
 
@@ -18,16 +10,45 @@ A simple, Shipyard-inspired **Noctalia Shell v5+** plugin (`plugin_api = 42`, na
 | --- | --- |
 | ![Permanent Tab](screenshots/permanent.png) | ![Temporary Tab](screenshots/temporary.png) |
 
-## Install
+## What You Need Installed
 
-### Option 1: Add as a Noctalia Git Plugin Source (Recommended)
+This plugin is a desktop UI wrapper — it does **not** bundle `cloudflared`.
+
+### Always Required (even for Temporary Quick Tunnels)
+
+- **Noctalia Shell v5+** (`plugin_api >= 42`).
+- **`cloudflared`** on `PATH`:
+  - **Arch Linux:** `sudo pacman -S cloudflared`
+  - **Debian / Ubuntu:** install from Cloudflare's official `.deb` / apt repo
+  - **Fedora:** install from Cloudflare's official `.rpm` repo
+- **`systemd` user session** (`systemd-run`, `systemctl`, `journalctl`) — non-systemd distros (OpenRC, runit, etc.) are not supported.
+- **`xdg-open`** (`xdg-utils`) — opens tunnel URLs and the Cloudflare dashboard in your browser.
+- **Internet connection** — connects out to Cloudflare's edge. *(No Cloudflare account, domain, login, or `sudo` is needed for Temporary Quick Tunnels.)*
+
+### Needed Only for Permanent Tunnels (Custom Domain)
+
+- A **Cloudflare account** with a **domain managed by Cloudflare DNS**.
+- A **web browser and terminal emulator** (`$TERMINAL` or Noctalia's default terminal) once to run `cloudflared tunnel login`.
+- Local credentials file (`~/.cloudflared/<uuid>.json`) to start a tunnel on this PC (created automatically when you make a tunnel inside **New Permanent**).
+
+### Optional
+
+- **`ss`** (`iproute2`) — shows live `Listening` / `Closed` port badges.
+- **`pkexec`** (`polkit`, with a polkit agent such as Noctalia's built-in agent) — only needed to start/stop, disable on boot, or sync config to the system-level `cloudflared.service`.
+- **`install`** (`coreutils`, usually preinstalled) — used by **Sync to system**.
+
+## Step-by-Step Guide
+
+### 1. Install the Plugin
+
+**Option A — Add as a Noctalia git source (recommended):**
 
 ```sh
 noctalia msg plugins source add aayushsigdel git https://github.com/Aayush-Sigdel/cloudflare-tunnel
 noctalia msg plugins enable aayushsigdel/cloudflare-tunnel
 ```
 
-### Option 2: Local Symlink (Development)
+**Option B — Local symlink (development):**
 
 ```sh
 git clone https://github.com/Aayush-Sigdel/cloudflare-tunnel.git
@@ -36,40 +57,47 @@ cd cloudflare-tunnel
 noctalia msg plugins enable aayushsigdel/cloudflare-tunnel
 ```
 
-Open the floating panel anytime with:
+Add **Cloudflare Tunnel** to your bar (**Settings → Bar → Add Widget**), add the Control Center toggle tile, or open the panel directly:
 
 ```sh
 noctalia msg panel-toggle aayushsigdel/cloudflare-tunnel:panel
 ```
 
-## Security & Performance Audit (v1.0.0)
+### 2. Share a Port Temporarily (No Login Needed)
 
-### Security Checks & Fixes Applied
-- **No shell injection**: every subprocess uses direct argv arrays (`noctalia.runAsync({...})`, `plugin_api >= 24`); only `cloudflared tunnel login` uses a static string in `noctalia.runInTerminal`.
-- **Strict input validation**:
-  - Ports restricted to integers `1..65535`.
-  - Hostnames validated against `^[%w][%w%.%-]*[%w]$` (no leading `-`, no `..`, max 253 chars).
-  - Tunnel refs and systemd unit names validated before spawning commands.
-  - Ingress `path` validated (empty or leading `/`, no CR/LF/control chars, max 256 chars) to prevent YAML injection.
-  - `system_config_path` validated as an absolute path without `..` segments or control chars.
-  - `privilege_command` checked for non-empty token list before spawning privileged commands.
-  - `open_url` rejects control characters and non-`http(s)` schemes.
-  - Local credential JSON deletion requires a strict 36-char UUID match.
-- **YAML escaping**: `writeTunnelConfigFile` quotes/escapes scalars and strips newlines before writing config files.
-- **System config sync guard**: `sys_sync` validates that `~/.cloudflared/config.yml` parses with a tunnel ID and at least one non-catch-all ingress rule before copying to `system_config_path`.
-- **Zero secret reading**: the plugin never reads `~/.cloudflared/cert.pem` or credential JSON contents (existence checks only).
-- **Mandatory confirmation**: permanent Cloudflare tunnel deletion always prompts with the tunnel name, UUID, active connection count, and an opt-in `--force` toggle.
+1. Start your local server (for example on port `3000`).
+2. Open the plugin panel and go to the **Temporary** tab.
+3. Pick a preset port (`:3000`, `:5173`, `:8000`, `:8080`) or type any port, then click **Share Port**.
+4. Wait a few seconds for your `https://*.trycloudflare.com` URL, then use **Open** or **Copy**.
+5. Click **Stop** when you're done to close the tunnel. *(You can run multiple temporary ports at once.)*
 
-### Performance Checks & Fixes Applied
-- **Config YAML caching**: `readConfigYmlCached` checks `noctalia.fileInfo(path)` (`mtime:size`) instead of re-reading and re-parsing both YAML files 4 times per poll cycle.
-- **Credential existence caching**: `localCredsCache` avoids redundant `fileExists` checks on every poll, invalidated when configs or tunnel lists change.
-- **Snapshot dirty-checking**: `publish()` computes a deterministic JSON signature and skips broadcasting unchanged state snapshots.
-- **Idle UI efficiency**: `panel.luau` skips all `state.watch` re-renders while the panel is closed; `widget.luau` and `shortcut.luau` deduplicate renders via state signatures.
-- **Bounded journal polling**: `pollTempJournal` caps retries at 30 attempts per starting temporary tunnel so failing tunnels never poll `journalctl` indefinitely.
+### 3. Set Up a Permanent Tunnel (Custom Domain)
+
+1. Go to the **Account** tab and click **Login (Web / CLI)**.
+2. A terminal and browser window will open — sign in to Cloudflare and **pick the domain** you want to authorize (`~/.cloudflared/cert.pem` is created for that one domain).
+3. Go to the **Permanent** tab and click **New Permanent**.
+4. Fill in:
+   - **Display name** (e.g. `API Server`)
+   - **Public hostname** (e.g. `api.yourdomain.com`) — must belong to the domain you authorized in step 2
+   - **Cloudflare tunnel** (pick an existing local tunnel or choose **+ Create new tunnel…**)
+   - **Local port** (e.g. `3000`)
+5. Leave **Create / update DNS CNAME record** turned on (and **Sync to `~/.cloudflared/config.yml`** if you want CLI parity — a one-time `config.yml.bak` backup is saved first), then click **Create Share**.
+6. Use **Start**, **Stop**, **Open**, **Copy**, **Logs**, **Edit**, or **Remove** anytime.
+   - To delete the tunnel from Cloudflare itself too, toggle **Also permanently delete tunnel from Cloudflare** inside the **Remove** dialog (or click **Delete** on any unassigned tunnel listed below).
+
+> **Note about domains you don't manage:** Cloudflare blocks unauthorized DNS changes automatically, so you can't hijack someone else's domain. If you enter a hostname outside the single domain authorized in `~/.cloudflared/cert.pem`, **Create / update DNS CNAME record** fails with an error message (and you can remove the unused share/tunnel card). To auto-route a second domain you own, re-run **Login (Web / CLI)** and select that domain, or add the CNAME manually in the Cloudflare dashboard.
+
+### 4. Stop an Always-On System Service (Optional)
+
+If `cloudflared.service` is already running on boot and exposing a port continuously:
+
+1. Open the **Account** tab → **System Service**.
+2. Click **Stop system** and **Disable on boot** (polkit will prompt once).
+3. From then on, start and stop tunnels on demand from the **Permanent** or **Temporary** tab with no password prompt.
 
 ## Documentation
 
-See [`cloudflare-tunnel/README.md`](cloudflare-tunnel/README.md) for full requirements, settings, and IPC commands.
+See [`cloudflare-tunnel/README.md`](cloudflare-tunnel/README.md) for the plugin manifest reference, full settings table, IPC commands, and technical notes.
 
 ## License
 
