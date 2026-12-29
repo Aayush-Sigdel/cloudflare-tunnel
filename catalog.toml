@@ -1,0 +1,17 @@
+# Standalone Noctalia plugin source catalog for Aayush-Sigdel/cloudflare-tunnel.
+# Note: when submitting directly to noctalia-dev/community-plugins, copy only
+# the cloudflare-tunnel/ subdirectory and omit this file (CI generates it there).
+
+[[plugin]]
+id = "aayushsigdel/cloudflare-tunnel"
+name = "Cloudflare Tunnel"
+version = "1.0.0"
+updated_at = 1798562000
+added_at = 1798562000
+author = "Aayush Sigdel"
+license = "MIT"
+icon = "brand-cloudflare"
+description = "Simple Shipyard-style manager for permanent and temporary Cloudflare Tunnels."
+deprecated = false
+plugin_api = 42
+tags = ["bar", "panel", "service", "shortcut", "network", "developer"]

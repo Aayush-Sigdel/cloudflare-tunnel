@@ -1,0 +1,107 @@
+id = "aayushsigdel/cloudflare-tunnel"
+name = "Cloudflare Tunnel"
+version = "1.0.0"
+# API 24: direct argv subprocess execution (no shell parsing).
+# API 28: panel.openContextMenu.
+# API 42: aligned with modern Noctalia v5 panel/ui capabilities.
+plugin_api = 42
+author = "Aayush Sigdel"
+license = "MIT"
+dependencies = ["cloudflared", "systemd-run", "systemctl", "journalctl", "xdg-open"]
+tags = ["bar", "panel", "service", "shortcut", "network", "developer"]
+icon = "brand-cloudflare"
+description = "Simple Shipyard-style manager for permanent and temporary Cloudflare Tunnels."
+
+[[setting]]
+key = "default_port"
+type = "int"
+label_key = "settings.default_port.label"
+description_key = "settings.default_port.description"
+default = 3000
+min = 1
+max = 65535
+
+[[setting]]
+key = "preset_ports"
+type = "string"
+label_key = "settings.preset_ports.label"
+description_key = "settings.preset_ports.description"
+default = "3000,5173,8000,8080"
+
+[[setting]]
+key = "system_service"
+type = "string"
+label_key = "settings.system_service.label"
+description_key = "settings.system_service.description"
+default = "cloudflared.service"
+advanced = true
+
+[[setting]]
+key = "system_config_path"
+type = "string"
+label_key = "settings.system_config_path.label"
+description_key = "settings.system_config_path.description"
+default = "/etc/cloudflared/config.yml"
+advanced = true
+
+[[setting]]
+key = "privilege_command"
+type = "string"
+label_key = "settings.privilege_command.label"
+description_key = "settings.privilege_command.description"
+default = "pkexec"
+advanced = true
+
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 3
+min = 1
+max = 60
+
+[[setting]]
+key = "confirm_destructive"
+type = "bool"
+label_key = "settings.confirm_destructive.label"
+description_key = "settings.confirm_destructive.description"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 760
+height = 560
+placement = "floating"
+position = "center"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [widget.actions]
+  left = "panel-toggle aayushsigdel/cloudflare-tunnel:panel"
+  right = "plugin aayushsigdel/cloudflare-tunnel:service all toggle-primary"
+
+  [[widget.setting]]
+  key = "show_label"
+  type = "bool"
+  label_key = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default = true
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "brand-cloudflare"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"

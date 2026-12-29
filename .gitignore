@@ -1,0 +1,5 @@
+noctalia.d.luau
+*.orig
+*.bak
+.DS_Store
+__pycache__/
