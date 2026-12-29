@@ -1,6 +1,6 @@
 id = "aayushsigdel/cloudflare-tunnel"
 name = "Cloudflare Tunnel"
-version = "1.0.0"
+version = "1.0.1"
 # API 24: direct argv subprocess execution (no shell parsing).
 # API 28: panel.openContextMenu.
 # API 42: aligned with modern Noctalia v5 panel/ui capabilities.

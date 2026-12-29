@@ -464,6 +464,10 @@ local function saveStoredShares(list)
     if PERMANENT_PATH == nil then
         return
     end
+    if type(list) ~= "table" or #list == 0 then
+        noctalia.writeFile(PERMANENT_PATH, "[]")
+        return
+    end
     local encoded = noctalia.json.encode(list, true)
     if type(encoded) == "string" then
         noctalia.writeFile(PERMANENT_PATH, encoded)
@@ -766,7 +770,9 @@ local function rebuildView()
     end
     state.permanent = permList
 
-    -- Build remote-only tunnels list (not already used in permanent shares & no local creds).
+    -- Build unassigned account tunnels list (both local-creds and remote-only
+    -- tunnels not currently mapped to any permanent share, so orphaned local
+    -- tunnels remain visible and deletable).
     local usedTunnelIds = {}
     for _, s in ipairs(permList) do
         if s.tunnelId ~= "" then
@@ -775,7 +781,7 @@ local function rebuildView()
     end
     local remotes = {}
     for _, t in ipairs(state.tunnels) do
-        if not t.hasLocalCreds and not usedTunnelIds[t.id] then
+        if not usedTunnelIds[t.id] then
             table.insert(remotes, t)
         end
     end
@@ -1579,10 +1585,20 @@ local function savePermanentShare(payload)
     commitShare(tunnelId, tunnelDisplayName(tunnelId, ""))
 end
 
+local deleteRemoteTunnel
+
 local function deletePermanentShare(payload)
     local shareId = type(payload) == "table" and payload.id or tostring(payload or "")
     local share, idx = findShareById(shareId)
     if share == nil or idx == nil then
+        return
+    end
+    if type(payload) == "table" and payload.deleteTunnel == true and share.tunnelId ~= "" then
+        deleteRemoteTunnel({
+            tunnelId = share.tunnelId,
+            name = tunnelDisplayName(share.tunnelId, share.tunnelName),
+            force = payload.force == true,
+        })
         return
     end
     local tunnelId = share.tunnelId
@@ -1621,7 +1637,7 @@ local function deletePermanentShare(payload)
     end
 end
 
-local function deleteRemoteTunnel(payload)
+deleteRemoteTunnel = function(payload)
     if not state.cloudflaredInstalled then
         state.error = tr("no_cloudflared")
         publish()
@@ -1680,12 +1696,21 @@ local function deleteRemoteTunnel(payload)
                 saveStoredShares(storedShares)
             end
 
-            -- Clean up local credential JSON (strict UUID check) and generated runtime config if present.
+            -- Clean up local credential JSON (strict UUID check), dangling user config, and generated runtime config if present.
             if isUuid(tunnelId) then
                 local localCreds = CLOUDFLARED_DIR .. "/" .. tunnelId .. ".json"
                 if noctalia.fileExists(localCreds) then
                     noctalia.removeFile(localCreds)
                 end
+            end
+            if userCfgCache.tunnel == tunnelId and noctalia.fileExists(USER_CONFIG_PATH) then
+                if not noctalia.fileExists(USER_CONFIG_BACKUP) then
+                    local existing = noctalia.readFile(USER_CONFIG_PATH)
+                    if type(existing) == "string" and existing ~= "" then
+                        noctalia.writeFile(USER_CONFIG_BACKUP, existing)
+                    end
+                end
+                noctalia.removeFile(USER_CONFIG_PATH)
             end
             invalidateCaches()
             if CONFIGS_DIR ~= nil then

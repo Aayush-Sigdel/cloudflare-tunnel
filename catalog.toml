@@ -5,8 +5,8 @@
 [[plugin]]
 id = "aayushsigdel/cloudflare-tunnel"
 name = "Cloudflare Tunnel"
-version = "1.0.0"
-updated_at = 1798562000
+version = "1.0.1"
+updated_at = 1798565900
 added_at = 1798562000
 author = "Aayush Sigdel"
 license = "MIT"

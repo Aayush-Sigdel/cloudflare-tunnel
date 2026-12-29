@@ -57,9 +57,9 @@ local function getSnapshot()
     return noctalia.state.get(STATE_KEY)
 end
 
-local function requestConfirm(kind, name, action, payload, snapshot)
+local function requestConfirm(kind, name, action, payload, snapshot, extra)
     local doConfirm = snapshot == nil or snapshot.confirmDestructive ~= false
-    if not doConfirm then
+    if not doConfirm and not (type(extra) == "table" and extra.alwaysConfirm) then
         sendCommand(action, payload)
         return
     end
@@ -69,6 +69,11 @@ local function requestConfirm(kind, name, action, payload, snapshot)
         action = action,
         payload = payload,
     }
+    if type(extra) == "table" then
+        for k, v in pairs(extra) do
+            confirmPending[k] = v
+        end
+    end
     render()
 end
 
@@ -211,6 +216,10 @@ end
 
 local function renderConfirmModal(pending)
     local isRemoteDelete = pending.kind == "delete_remote"
+    local isPermDelete = pending.kind == "delete_permanent"
+    local canDeleteTunnel = isPermDelete and pending.tunnelId ~= nil and pending.tunnelId ~= "" and pending.loggedIn == true
+    local willDeleteTunnel = isRemoteDelete or (canDeleteTunnel and pending.deleteTunnel == true)
+
     local msg = tr("confirm." .. pending.kind, { name = pending.name or "", id = pending.id or "" })
     local body = {
         ui.row({ gap = 8, align = "center" }, {
@@ -219,7 +228,52 @@ local function renderConfirmModal(pending)
         }),
         ui.label({ text = msg, fontSize = 13, color = "on_surface_variant", maxLines = 4 }),
     }
-    if isRemoteDelete then
+
+    if canDeleteTunnel then
+        table.insert(body, ui.row({ gap = 10, align = "center" }, {
+            ui.toggle({
+                key = "confirm-also-delete-tunnel",
+                checked = pending.deleteTunnel == true,
+                onChange = function(v)
+                    pending.deleteTunnel = (v == "true")
+                    pending.payload.deleteTunnel = pending.deleteTunnel
+                    if not pending.deleteTunnel then
+                        pending.force = false
+                        pending.payload.force = false
+                    end
+                    render()
+                end,
+            }),
+            ui.label({
+                text = tr("confirm.also_delete_tunnel", {
+                    tunnel = pending.tunnelName ~= "" and pending.tunnelName or pending.tunnelId,
+                }),
+                fontSize = 12,
+                color = "on_surface",
+            }),
+        }))
+        if pending.deleteTunnel == true and (pending.sharedCount or 1) > 1 then
+            table.insert(body, ui.row({
+                gap = 8,
+                paddingH = 10,
+                paddingV = 8,
+                radius = 8,
+                fill = "error_container/0.35",
+                align = "center",
+            }, {
+                ui.glyph({ name = "alert-circle", size = 15, color = "error" }),
+                ui.label({
+                    text = tr("confirm.delete_shared_routes", { count = tostring(pending.sharedCount) }),
+                    fontSize = 11,
+                    color = "on_surface",
+                    flexGrow = 1,
+                    maxLines = 2,
+                }),
+            }))
+        end
+    end
+
+    if willDeleteTunnel then
         if (pending.connections or 0) > 0 then
             table.insert(body, ui.row({
                 gap = 8,
@@ -252,6 +306,7 @@ local function renderConfirmModal(pending)
             ui.label({ text = tr("confirm.force_delete"), fontSize = 12, color = "on_surface" }),
         }))
     end
+
     table.insert(body, ui.row({ justify = "end", gap = 8 }, {
         ui.button({
             key = "confirm-no",
@@ -265,7 +320,7 @@ local function renderConfirmModal(pending)
         }),
         ui.button({
             key = "confirm-yes",
-            text = isRemoteDelete and tr("confirm.yes_delete_remote") or tr("confirm.yes"),
+            text = willDeleteTunnel and tr("confirm.yes_delete_remote") or tr("confirm.yes"),
             variant = "destructive",
             controlSize = "sm",
             onClick = function()
@@ -807,7 +862,22 @@ local function renderPermanentTab(snapshot)
                 tooltip = tr("common.delete"),
                 enabled = not snapshot.busy,
                 onClick = function()
-                    requestConfirm("delete_permanent", s.label, "perm_delete", { id = s.id }, snapshot)
+                    requestConfirm(
+                        "delete_permanent",
+                        s.label,
+                        "perm_delete",
+                        { id = s.id, deleteTunnel = false, force = false },
+                        snapshot,
+                        {
+                            tunnelId = s.tunnelId,
+                            tunnelName = s.tunnelName,
+                            connections = s.connections or 0,
+                            sharedCount = s.sharedCount or 1,
+                            loggedIn = snapshot.auth and snapshot.auth.loggedIn or false,
+                            deleteTunnel = false,
+                            force = false,
+                        }
+                    )
                 end,
             }),
         }
@@ -882,7 +952,9 @@ local function renderPermanentTab(snapshot)
                     ui.label({ text = rt.id:sub(1, 8), fontSize = 10, color = "on_surface_variant" }),
                 }),
                 ui.row({ align = "center", gap = 6 }, {
-                    pill(tr("common.remote"), "surface_container_highest", "on_surface_variant", tr("permanent.creds_missing")),
+                    rt.hasLocalCreds
+                        and pill(tr("common.local"), "primary/0.15", "primary", tr("permanent.creds_local"))
+                        or pill(tr("common.remote"), "surface_container_highest", "on_surface_variant", tr("permanent.creds_missing")),
                     ui.button({
                         key = "remote-del-" .. rt.id,
                         text = tr("permanent.delete_remote_btn"),
